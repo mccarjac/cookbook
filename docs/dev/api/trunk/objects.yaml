@@ -280,6 +280,20 @@ Recipe:
           example: http://example.com/my-recipe-image.jpeg
           description: The URL of the original recipe
           default: ""
+        additionalImages:
+          type: array
+          items:
+            type: string
+          example: ["/Photos/slice.jpg"]
+          description: >
+            The URLs or paths of all images except for the primary one, which is stored in `image`.
+            If this entry is missing when updating a recipe, the additional images are kept.
+        additionalImageUrls:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: The URLs where the additional images can be obtained from the server
         recipeYield:
           type: integer
           example: 4

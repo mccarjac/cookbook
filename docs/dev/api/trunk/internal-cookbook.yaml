@@ -188,6 +188,15 @@ paths:
           required: true
           schema:
             type: integer
+        - in: query
+          name: additionalImage
+          description: >
+            The key of an additional image to obtain instead of the main image.
+            Use the URLs in `additionalImageUrls` of the recipe instead of building this value.
+            Additional images are only available in full size.
+          required: false
+          schema:
+            type: string
       responses:
         200:
           description: Image was obtained and will be in response either as image/jpeg or image/svg+xml

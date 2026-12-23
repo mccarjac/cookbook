@@ -146,4 +146,46 @@ class ImageService {
 
 		$this->thumbnailHelper->recreateThumbnails($recipeFolder);
 	}
+
+	/**
+	 * Get the key that identifies an additional image within its recipe
+	 *
+	 * @param string $source The URL or path the image was obtained from
+	 */
+	public function getAdditionalImageKey(string $source): string {
+		return hash('sha256', $source);
+	}
+
+	/**
+	 * Get an additional image of a recipe
+	 *
+	 * @param Folder $recipeFolder The folder containing the recipe
+	 * @param string $key The key of the image
+	 * @return ?File The image file or null if there is no such image
+	 */
+	public function getAdditionalImageAsFile(Folder $recipeFolder, string $key): ?File {
+		return $this->fileHelper->getAdditionalImage($recipeFolder, $key);
+	}
+
+	/**
+	 * Store an additional image in the recipe folder
+	 *
+	 * @param Folder $recipeFolder The folder containing the recipe
+	 * @param string $source The URL or path the image was obtained from
+	 * @param string $data The image data
+	 * @throws NotPermittedException if the image file could not be created
+	 */
+	public function addAdditionalImage(Folder $recipeFolder, string $source, string $data): void {
+		$this->fileHelper->createAdditionalImage($recipeFolder, $this->getAdditionalImageKey($source), $data);
+	}
+
+	/**
+	 * Remove all additional images that do not belong to one of the given sources
+	 *
+	 * @param Folder $recipeFolder The folder containing the recipe
+	 * @param string[] $sources The URLs or paths of the images to keep
+	 */
+	public function dropAdditionalImagesExcept(Folder $recipeFolder, array $sources): void {
+		$this->fileHelper->dropAdditionalImagesExcept($recipeFolder, array_map([$this, 'getAdditionalImageKey'], $sources));
+	}
 }

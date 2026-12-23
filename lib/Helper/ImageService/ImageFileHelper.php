@@ -15,6 +15,7 @@ use OCP\IL10N;
 
 class ImageFileHelper {
 	private const NAME_MAIN = ImageSize::NAME_MAP[ImageSize::PRIMARY_IMAGE];
+	private const PATTERN_ADDITIONAL = '/\Aimage-[0-9a-f]{64}\.jpg\z/';
 
 	/**
 	 * @var IL10N
@@ -76,5 +77,55 @@ class ImageFileHelper {
 		} else {
 			return $recipeFolder->newFile(self::NAME_MAIN);
 		}
+	}
+
+	/**
+	 * Get an additional image of a recipe
+	 *
+	 * @param Folder $recipeFolder The folder containing the recipe files
+	 * @param string $key The key identifying the additional image
+	 * @return ?File The image file or null if there is no such image
+	 */
+	public function getAdditionalImage(Folder $recipeFolder, string $key): ?File {
+		$filename = $this->getAdditionalImageName($key);
+		if (preg_match(self::PATTERN_ADDITIONAL, $filename) !== 1 || !$recipeFolder->nodeExists($filename)) {
+			return null;
+		}
+
+		$file = $recipeFolder->get($filename);
+		return $file instanceof File ? $file : null;
+	}
+
+	/**
+	 * Store an additional image in the recipe folder
+	 *
+	 * @param Folder $recipeFolder The folder containing the recipe files
+	 * @param string $key The key identifying the additional image
+	 * @param string $data The image data
+	 * @throws NotPermittedException If the image file could not be created
+	 */
+	public function createAdditionalImage(Folder $recipeFolder, string $key, string $data): void {
+		$recipeFolder->newFile($this->getAdditionalImageName($key), $data);
+	}
+
+	/**
+	 * Drop all additional images except for the given ones
+	 *
+	 * @param Folder $recipeFolder The folder containing the recipe files
+	 * @param string[] $keysToKeep The keys of the additional images to keep
+	 */
+	public function dropAdditionalImagesExcept(Folder $recipeFolder, array $keysToKeep): void {
+		$namesToKeep = array_map(fn ($key) => $this->getAdditionalImageName($key), $keysToKeep);
+
+		foreach ($recipeFolder->getDirectoryListing() as $node) {
+			$name = $node->getName();
+			if (preg_match(self::PATTERN_ADDITIONAL, $name) === 1 && !in_array($name, $namesToKeep, true)) {
+				$node->delete();
+			}
+		}
+	}
+
+	private function getAdditionalImageName(string $key): string {
+		return "image-$key.jpg";
 	}
 }

@@ -11,6 +11,9 @@ export interface Recipe {
 	description?: string;
 	url?: string;
 	image?: string;
+	imageUrl?: string;
+	additionalImages?: string[];
+	additionalImageUrls?: string[];
 	prepTime?: string;
 	cookTime?: string;
 	totalTime?: string;

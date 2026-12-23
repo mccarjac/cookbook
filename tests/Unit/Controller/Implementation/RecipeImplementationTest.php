@@ -632,9 +632,11 @@ class RecipeImplementationTest extends TestCase {
 			'name' => 'My Name',
 			'description' => 'a useful description',
 			'id' => $id,
+			'additionalImages' => ['/a.jpg', '/missing.jpg'],
 		];
 		$this->recipeService->method('getRecipeById')->with($id)->willReturn($recipe);
 		$this->recipeService->method('getPrintImage')->willReturn(true);
+		$this->recipeService->method('getAvailableAdditionalImageKeys')->with($id, $recipe['additionalImages'])->willReturn(['key-a']);
 		$etag = '6543a1b2c3d4e';
 		$this->recipeService->method('getRecipeFolderEtag')->with($id)->willReturn($etag);
 		$imageUrl = '/path/to/image/of/id/123';
@@ -642,12 +644,13 @@ class RecipeImplementationTest extends TestCase {
 		$this->urlGenerator->method('linkToRoute')->with(
 			'cookbook.recipe.image',
 			$this->callback(function ($p) use ($id, $etag) {
-				return isset($p['size']) && $p['id'] === $id && $p['t'] === $etag;
+				return (isset($p['size']) || isset($p['additionalImage'])) && $p['id'] === $id && $p['t'] === $etag;
 			})
-		)->willReturn($imageUrl);
+		)->willReturnCallback(fn ($route, $p) => $imageUrl . (isset($p['additionalImage']) ? '/' . $p['additionalImage'] : ''));
 		$expected = $recipe;
 		$expected['printImage'] = true;
 		$expected['imageUrl'] = $imageUrl;
+		$expected['additionalImageUrls'] = ["$imageUrl/key-a"];
 
 		$this->recipeFilter->method('filter')->willReturnArgument(0);
 
@@ -760,6 +763,20 @@ class RecipeImplementationTest extends TestCase {
 			[true, 'full', 'full'],
 			[true, 'small', 'small'],
 		];
+	}
+
+	public function testAdditionalImage(): void {
+		$_GET['additionalImage'] = 'key';
+		$file = $this->createStub(File::class);
+		$file->method('getMTime')->willReturn(100);
+		$file->method('getName')->willReturn('image.jpg');
+		$this->recipeService->expects($this->once())->method('getAdditionalImageFile')->with(123, 'key')->willReturn($file);
+		$this->recipeService->expects($this->never())->method('getRecipeImageFileByFolderId');
+
+		$ret = $this->sut->image(123);
+		unset($_GET['additionalImage']);
+
+		$this->assertEquals(200, $ret->getStatus());
 	}
 
 	public static function dpImageNotFound() {

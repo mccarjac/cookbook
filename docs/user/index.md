@@ -52,6 +52,10 @@ An image may be added to the recipe. There are multiple ways to get this done:
 - The image can be previously stored on your Nextcloud instance. Click on the icon on the right of the image field, and select the image. Doing that, the image will be copied in the recipe's directory.
 - The image can be loaded from a URL. Just type or paste the URL in the field. The cookbook app will download and use the image.
 
+A recipe can have multiple images. Click on *Add image* to add another one.
+The image marked with the filled star is the primary image, which is used as thumbnail in the recipe lists. Click on the star of another image to make it the primary image.
+On the recipe page, swipe through the images or use the arrows.
+
 ### Adding a link
 
 Links may be added to other recipes in the fields of *Description*, *Tools*, *Ingredients*, and *Instructions*:

@@ -11,6 +11,7 @@ export interface LegacyEditRecipe extends Recipe {
 	description: string;
 	url: string;
 	image: string;
+	additionalImages: string[];
 	prepTime: string;
 	cookTime: string;
 	totalTime: string;
