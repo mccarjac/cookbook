@@ -76,7 +76,7 @@ vi.mock('cookbook/components/RecipeView/RecipeTool.vue', () => ({
     default: stub,
 }));
 
-vi.mock('cookbook/components/FormComponents/EditImageField.vue', () => ({
+vi.mock('cookbook/components/FormComponents/EditImagesField.vue', () => ({
     default: stub,
 }));
 vi.mock('cookbook/components/FormComponents/EditInputField.vue', () => ({

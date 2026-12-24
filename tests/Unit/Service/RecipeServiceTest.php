@@ -20,8 +20,11 @@ use OCA\Cookbook\Service\HtmlDownloadService;
 use OCA\Cookbook\Service\ImageService;
 use OCA\Cookbook\Service\RecipeExtractionService;
 use OCA\Cookbook\Service\RecipeService;
+use OCP\Files\File;
+use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IL10N;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -31,6 +34,12 @@ class RecipeServiceTest extends TestCase {
 	private $extractionService;
 	/** @var JSONFilter|Stub */
 	private $jsonFilter;
+	/** @var UserFolderHelper|Stub */
+	private $userFolderHelper;
+	/** @var ImageService|MockObject */
+	private $imageService;
+	/** @var DownloadHelper|MockObject */
+	private $downloadHelper;
 	private RecipeService $sut;
 
 	protected function setUp(): void {
@@ -40,6 +49,14 @@ class RecipeServiceTest extends TestCase {
 		$downloadService->method('getDom')->willReturn(new \DOMDocument());
 		$this->extractionService = $this->createStub(RecipeExtractionService::class);
 		$this->jsonFilter = $this->createStub(JSONFilter::class);
+		$this->userFolderHelper = $this->createStub(UserFolderHelper::class);
+		$this->imageService = $this->createMock(ImageService::class);
+		$this->imageService->method('getAdditionalImageKey')->willReturnArgument(0);
+		$this->downloadHelper = $this->createMock(DownloadHelper::class);
+		$recipeNameHelper = $this->createStub(RecipeNameHelper::class);
+		$recipeNameHelper->method('getFolderName')->willReturnArgument(0);
+		$imageConversionHelper = $this->createStub(ImageConversionHelper::class);
+		$imageConversionHelper->method('getReadableImageData')->willReturnArgument(0);
 		$l = $this->createStub(IL10N::class);
 		$l->method('t')->willReturnArgument(0);
 
@@ -48,16 +65,16 @@ class RecipeServiceTest extends TestCase {
 			$this->createStub(IRootFolder::class),
 			$this->createStub(RecipeDb::class),
 			$this->createStub(UserConfigHelper::class),
-			$this->createStub(UserFolderHelper::class),
-			$this->createStub(ImageService::class),
-			$this->createStub(RecipeNameHelper::class),
+			$this->userFolderHelper,
+			$this->imageService,
+			$recipeNameHelper,
 			$l,
 			$this->createStub(LoggerInterface::class),
 			$downloadService,
 			$this->extractionService,
 			$this->jsonFilter,
-			$this->createStub(DownloadHelper::class),
-			$this->createStub(ImageConversionHelper::class),
+			$this->downloadHelper,
+			$imageConversionHelper,
 		);
 	}
 
@@ -101,5 +118,71 @@ class RecipeServiceTest extends TestCase {
 		} catch (ImportException $e) {
 			$this->assertEquals($url, $filtered['url']);
 		}
+	}
+
+	/**
+	 * @return Folder|Stub
+	 */
+	private function prepareStoredRecipe(array $json, ?array &$written): Folder {
+		$recipeFile = $this->createStub(File::class);
+		$recipeFile->method('getType')->willReturn('file');
+		$recipeFile->method('getName')->willReturn('recipe.json');
+		$recipeFile->method('getContent')->willReturn(json_encode($json));
+		$recipeFile->method('putContent')->willReturnCallback(function ($data) use (&$written) {
+			$written = json_decode($data, true);
+		});
+
+		$recipeFolder = $this->createStub(Folder::class);
+		$recipeFolder->method('getId')->willReturn(42);
+		$recipeFolder->method('getPath')->willReturn('/recipes/Cake');
+		$recipeFolder->method('getDirectoryListing')->willReturn([$recipeFile]);
+		$recipeFolder->method('nodeExists')->willReturn(true);
+
+		$userFolder = $this->createStub(Folder::class);
+		$userFolder->method('getById')->willReturn([$recipeFolder]);
+		$this->userFolderHelper->method('getFolder')->willReturn($userFolder);
+		$this->jsonFilter->method('apply')->willReturnArgument(0);
+
+		return $recipeFolder;
+	}
+
+	public function testAddRecipeSwapsPrimaryImageWithoutFetchingAgain(): void {
+		$a = 'https://example.com/a.jpg';
+		$b = 'https://example.com/b.jpg';
+		$recipeFolder = $this->prepareStoredRecipe(['name' => 'Cake', 'image' => $a, 'additionalImages' => [$b]], $written);
+
+		$storedB = $this->createStub(File::class);
+		$storedB->method('getContent')->willReturn('data b');
+		$this->imageService->method('getAdditionalImageAsFile')->willReturnCallback(fn ($f, $key) => $key === $b ? $storedB : null);
+		$this->imageService->method('hasImage')->willReturn(true);
+		$this->imageService->method('getImage')->willReturn('data a');
+
+		$this->downloadHelper->expects($this->never())->method('downloadFile');
+		$this->imageService->expects($this->once())->method('addAdditionalImage')->with($recipeFolder, $a, 'data a');
+		$this->imageService->expects($this->once())->method('setImageData')->with($recipeFolder, 'data b');
+		$this->imageService->expects($this->once())->method('dropAdditionalImagesExcept')->with($recipeFolder, [$a]);
+
+		$this->sut->addRecipe(['id' => 42, 'name' => 'Cake', 'image' => $b, 'additionalImages' => [$a]]);
+
+		$this->assertSame([$a], $written['additionalImages']);
+	}
+
+	public function testAddRecipeKeepsAdditionalImagesIfNotGiven(): void {
+		$recipeFolder = $this->prepareStoredRecipe(['name' => 'Cake', 'image' => '/a.jpg', 'additionalImages' => ['/b.jpg']], $written);
+		$this->imageService->method('getAdditionalImageAsFile')->willReturn($this->createStub(File::class));
+		$this->imageService->expects($this->once())->method('dropAdditionalImagesExcept')->with($recipeFolder, ['/b.jpg']);
+
+		$this->sut->addRecipe(['id' => 42, 'name' => 'Cake', 'image' => '/a.jpg']);
+
+		$this->assertSame(['/b.jpg'], $written['additionalImages']);
+	}
+
+	public function testAddRecipeRemovesAdditionalImagesIfEmpty(): void {
+		$recipeFolder = $this->prepareStoredRecipe(['name' => 'Cake', 'image' => '/a.jpg', 'additionalImages' => ['/b.jpg']], $written);
+		$this->imageService->expects($this->once())->method('dropAdditionalImagesExcept')->with($recipeFolder, []);
+
+		$this->sut->addRecipe(['id' => 42, 'name' => 'Cake', 'image' => '/a.jpg', 'additionalImages' => []]);
+
+		$this->assertSame([], $written['additionalImages']);
 	}
 }

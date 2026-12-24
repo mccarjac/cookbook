@@ -113,7 +113,13 @@ class RecipeImplementation {
 		}
 
 		$json['printImage'] = $this->service->getPrintImage();
-		$json['imageUrl'] = $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $json['id'], 'size' => 'full', 't' => $this->service->getRecipeFolderEtag($json['id'])]);
+		$etag = $this->service->getRecipeFolderEtag($json['id']);
+		$json['imageUrl'] = $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $json['id'], 'size' => 'full', 't' => $etag]);
+		$json['additionalImages'] ??= [];
+		$json['additionalImageUrls'] = array_map(
+			fn ($key) => $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $json['id'], 'additionalImage' => $key, 't' => $etag]),
+			$this->service->getAvailableAdditionalImageKeys($json['id'], $json['additionalImages'])
+		);
 
 		$json = $this->outputFilter->filter($json);
 
@@ -219,7 +225,11 @@ class RecipeImplementation {
 		$acceptedExtensions = $this->acceptHeaderParser->parseHeader($acceptHeader);
 
 		try {
-			$file = $this->service->getRecipeImageFileByFolderId($id, $_GET['size'] ?? 'full');
+			if (isset($_GET['additionalImage'])) {
+				$file = $this->service->getAdditionalImageFile((int)$id, (string)$_GET['additionalImage']);
+			} else {
+				$file = $this->service->getRecipeImageFileByFolderId($id, $_GET['size'] ?? 'full');
+			}
 
 			return new FileDisplayResponse($file, Http::STATUS_OK, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'public, max-age=604800']);
 		} catch (\Exception $e) {

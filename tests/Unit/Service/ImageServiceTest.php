@@ -153,4 +153,21 @@ class ImageServiceTest extends TestCase {
 
 		$this->dut->setImageData($recipeFolder, $data);
 	}
+
+	public function testAdditionalImages(): void {
+		$recipeFolder = $this->createStub(Folder::class);
+		$file = $this->createStub(File::class);
+		$key = hash('sha256', '/photo.jpg');
+
+		$this->assertSame($key, $this->dut->getAdditionalImageKey('/photo.jpg'));
+
+		$this->fileHelper->method('getAdditionalImage')->with($recipeFolder, $key)->willReturn($file);
+		$this->assertSame($file, $this->dut->getAdditionalImageAsFile($recipeFolder, $key));
+
+		$this->fileHelper->expects($this->once())->method('createAdditionalImage')->with($recipeFolder, $key, 'data');
+		$this->dut->addAdditionalImage($recipeFolder, '/photo.jpg', 'data');
+
+		$this->fileHelper->expects($this->once())->method('dropAdditionalImagesExcept')->with($recipeFolder, [$key]);
+		$this->dut->dropAdditionalImagesExcept($recipeFolder, ['/photo.jpg']);
+	}
 }

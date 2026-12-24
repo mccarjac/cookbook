@@ -8,6 +8,7 @@ namespace OCA\Cookbook\tests\Unit\Helper\Filter;
 
 use OCA\Cookbook\Helper\Filter\JSON\CleanCategoryFilter;
 use OCA\Cookbook\Helper\Filter\JSON\ExtractImageUrlFilter;
+use OCA\Cookbook\Helper\Filter\JSON\FixAdditionalImagesFilter;
 use OCA\Cookbook\Helper\Filter\JSON\FixDescriptionFilter;
 use OCA\Cookbook\Helper\Filter\JSON\FixDurationsFilter;
 use OCA\Cookbook\Helper\Filter\JSON\FixImageSchemeFilter;
@@ -34,6 +35,7 @@ class JSONFilterTest extends TestCase {
 	private $recipeIdTypeFilter;
 	private $extractImageUrlFilter;
 	private $fixImageSchemeFilter;
+	private $fixAdditionalImagesFilter;
 	private $cleanCategoryFilter;
 	private $fixRecipeYieldFilter;
 	private $fixKeywordsFilter;
@@ -54,6 +56,7 @@ class JSONFilterTest extends TestCase {
 		$this->recipeIdTypeFilter = $this->createStub(RecipeIdTypeFilter::class);
 		$this->extractImageUrlFilter = $this->createStub(ExtractImageUrlFilter::class);
 		$this->fixImageSchemeFilter = $this->createStub(FixImageSchemeFilter::class);
+		$this->fixAdditionalImagesFilter = $this->createStub(FixAdditionalImagesFilter::class);
 		$this->cleanCategoryFilter = $this->createStub(CleanCategoryFilter::class);
 		$this->fixRecipeYieldFilter = $this->createStub(FixRecipeYieldFilter::class);
 		$this->fixKeywordsFilter = $this->createStub(FixKeywordsFilter::class);
@@ -72,6 +75,7 @@ class JSONFilterTest extends TestCase {
 			$this->recipeIdTypeFilter,
 			$this->extractImageUrlFilter,
 			$this->fixImageSchemeFilter,
+			$this->fixAdditionalImagesFilter,
 			$this->cleanCategoryFilter,
 			$this->fixRecipeYieldFilter,
 			$this->fixKeywordsFilter,
@@ -106,6 +110,7 @@ class JSONFilterTest extends TestCase {
 		$this->recipeIdTypeFilter->method('apply')->willReturnCallback($closure());
 		$this->extractImageUrlFilter->method('apply')->willReturnCallback($closure());
 		$this->fixImageSchemeFilter->method('apply')->willReturnCallback($closure());
+		$this->fixAdditionalImagesFilter->method('apply')->willReturnCallback($closure());
 		$this->cleanCategoryFilter->method('apply')->willReturnCallback($closure());
 		$this->fixRecipeYieldFilter->method('apply')->willReturnCallback($closure());
 		$this->fixKeywordsFilter->method('apply')->willReturnCallback($closure());

@@ -197,6 +197,11 @@ class RecipeService {
 
 		$now = date(DATE_ISO8601);
 
+		if (!isset($json['additionalImages']) && !empty($json['id'])) {
+			// Clients unaware of additional images must not remove them by accident
+			$json['additionalImages'] = $this->getStoredAdditionalImages((int)$json['id']);
+		}
+
 		// Sanity check
 		$json = $this->checkRecipe($json);
 
@@ -264,38 +269,16 @@ class RecipeService {
 			$importFile->touch();
 		}
 
+		// The additional images need to be stored first as the primary image might be swapped with one of them
+		$additionalImages = $json['additionalImages'] ?? [];
+		$this->storeAdditionalImages($recipe_folder, $additionalImages, $oldJson['image'] ?? null);
+
 		// Download image and generate thumbnail
 		$full_image_data = null;
 
 		if (isset($json['image']) && $json['image']) {
 			if ($recipeIsNew || !isset($oldJson['image']) || !$oldJson['image'] || $json['image'] !== $oldJson['image']) {
-				if (strpos($json['image'], 'http') === 0) {
-					// The image is a URL
-					$json['image'] = str_replace(' ', '%20', $json['image']);
-					try {
-						$full_image_data = $this->downloadImage($json['image']);
-					} catch (Exception $ex) {
-						// SECURITY: do not fall back to an unguarded fetch here.
-						// downloadImage() deliberately blocks local/internal addresses
-						// (SSRF protection via allow_local_address => false and
-						// LocalServerException). Falling back to file_get_contents()
-						// would re-issue the very request that protection just rejected,
-						// letting a recipe's "image" URL reach localhost / link-local /
-						// cloud-metadata endpoints. Fail closed and skip the image.
-						$this->logger->warning('Failed to download recipe image from URL; skipping image.', ['exception' => $ex]);
-						$full_image_data = null;
-					}
-
-				} else {
-					// The image is a local path
-					try {
-						/** @var File $full_image_file */
-						$full_image_file = $this->userFolder->get($json['image']);
-						$full_image_data = $full_image_file->getContent();
-					} catch (NotFoundException $e) {
-						$full_image_data = null;
-					}
-				}
+				$full_image_data = $this->fetchImageData($recipe_folder, $json['image']);
 			}
 
 		} else {
@@ -315,6 +298,8 @@ class RecipeService {
 			$this->imageService->setImageData($recipe_folder, $full_image_data);
 		}
 
+		$this->imageService->dropAdditionalImagesExcept($recipe_folder, $additionalImages);
+
 		// Write .nomedia file to avoid gallery indexing
 		if (!$recipe_folder->nodeExists('.nomedia')) {
 			$recipe_folder->newFile('.nomedia');
@@ -324,6 +309,86 @@ class RecipeService {
 		$recipe_folder->touch();
 
 		return $recipe_file;
+	}
+
+	/**
+	 * Get the sources of the additional images as currently stored in a recipe
+	 */
+	private function getStoredAdditionalImages(int $id): array {
+		$file = $this->getRecipeFileByFolderId($id);
+		$json = $file ? json_decode($file->getContent(), true) : null;
+
+		return (array)($json['additionalImages'] ?? []);
+	}
+
+	/**
+	 * Store all additional images in the recipe folder that are not yet present
+	 *
+	 * @param Folder $recipeFolder The folder of the recipe
+	 * @param string[] $sources The URLs or paths of the additional images
+	 * @param mixed $storedPrimarySource The source of the primary image currently stored in the folder
+	 */
+	private function storeAdditionalImages(Folder $recipeFolder, array $sources, $storedPrimarySource): void {
+		foreach ($sources as $source) {
+			if ($this->getAdditionalImage($recipeFolder, $source) !== null) {
+				continue;
+			}
+
+			if ($source === $storedPrimarySource && $this->imageService->hasImage($recipeFolder)) {
+				$data = $this->imageService->getImage($recipeFolder);
+			} else {
+				$data = $this->fetchImageData($recipeFolder, $source);
+				$data = $data ? $this->imageConversionHelper->getReadableImageData($data) : null;
+			}
+
+			if ($data) {
+				$this->imageService->addAdditionalImage($recipeFolder, $source, $data);
+			}
+		}
+	}
+
+	private function getAdditionalImage(Folder $recipeFolder, string $source): ?File {
+		return $this->imageService->getAdditionalImageAsFile($recipeFolder, $this->imageService->getAdditionalImageKey($source));
+	}
+
+	/**
+	 * Get the raw data of an image
+	 *
+	 * @param Folder $recipeFolder The folder of the recipe, which might already contain the image as additional image
+	 * @param string $source The URL of the image or its path in the files of the user
+	 * @return ?string The image data or null if the image is not available
+	 */
+	private function fetchImageData(Folder $recipeFolder, string $source): ?string {
+		$storedImage = $this->getAdditionalImage($recipeFolder, $source);
+		if ($storedImage !== null) {
+			return $storedImage->getContent();
+		}
+
+		if (strpos($source, 'http') === 0) {
+			// The image is a URL
+			try {
+				return $this->downloadImage(str_replace(' ', '%20', $source));
+			} catch (Exception $ex) {
+				// SECURITY: do not fall back to an unguarded fetch here.
+				// downloadImage() deliberately blocks local/internal addresses
+				// (SSRF protection via allow_local_address => false and
+				// LocalServerException). Falling back to file_get_contents()
+				// would re-issue the very request that protection just rejected,
+				// letting a recipe's "image" URL reach localhost / link-local /
+				// cloud-metadata endpoints. Fail closed and skip the image.
+				$this->logger->warning('Failed to download recipe image from URL; skipping image.', ['exception' => $ex]);
+				return null;
+			}
+		}
+
+		// The image is a local path
+		try {
+			$file = $this->userFolder->get($source);
+		} catch (NotFoundException $e) {
+			return null;
+		}
+
+		return $file instanceof File ? $file->getContent() : null;
 	}
 
 	private function downloadImage(string $url) {
@@ -626,6 +691,41 @@ class RecipeService {
 			default:
 				throw new Exception($this->il10n->t('Image size "%s" is not recognized.', [$size]));
 		}
+	}
+
+	/**
+	 * Get an additional image of a recipe
+	 *
+	 * @param int $id The id of the recipe
+	 * @param string $key The key of the image
+	 * @throws NotFoundException if the recipe or the image does not exist
+	 */
+	public function getAdditionalImageFile(int $id, string $key): File {
+		$recipeFolder = $this->userFolder->getById($id)[0] ?? null;
+		$file = $recipeFolder instanceof Folder ? $this->imageService->getAdditionalImageAsFile($recipeFolder, $key) : null;
+
+		return $file ?? throw new NotFoundException();
+	}
+
+	/**
+	 * Get the keys of all additional images of a recipe whose files are available
+	 *
+	 * @param int $id The id of the recipe
+	 * @param string[] $sources The URLs or paths of the additional images
+	 * @return string[]
+	 */
+	public function getAvailableAdditionalImageKeys(int $id, array $sources): array {
+		$recipeFolder = $this->userFolder->getById($id)[0] ?? null;
+		if (!$recipeFolder instanceof Folder) {
+			return [];
+		}
+
+		$keys = array_map([$this->imageService, 'getAdditionalImageKey'], $sources);
+
+		return array_values(array_filter(
+			$keys,
+			fn ($key) => $this->imageService->getAdditionalImageAsFile($recipeFolder, $key) !== null
+		));
 	}
 
 	/**

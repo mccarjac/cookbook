@@ -103,4 +103,54 @@ class ImageFileHelperTest extends TestCase {
 
 		$this->assertSame($file, $this->dut->createImage($this->folder));
 	}
+
+	public function testGetAdditionalImage(): void {
+		$key = str_repeat('a', 64);
+		$file = $this->createStub(File::class);
+		$this->folder->method('nodeExists')->with("image-$key.jpg")->willReturn(true);
+		$this->folder->method('get')->with("image-$key.jpg")->willReturn($file);
+		$this->assertSame($file, $this->dut->getAdditionalImage($this->folder, $key));
+	}
+
+	public function testGetMissingAdditionalImage(): void {
+		$this->folder->method('nodeExists')->willReturn(false);
+		$this->assertNull($this->dut->getAdditionalImage($this->folder, str_repeat('a', 64)));
+	}
+
+	public static function dpInvalidKeys() {
+		yield [''];
+		yield ['/../../secret'];
+		yield [str_repeat('a', 63)];
+		yield [str_repeat('A', 64)];
+	}
+
+	/**
+	 * @dataProvider dpInvalidKeys
+	 */
+	public function testGetAdditionalImageWithInvalidKey(string $key): void {
+		$this->folder->expects($this->never())->method('nodeExists');
+		$this->folder->expects($this->never())->method('get');
+		$this->assertNull($this->dut->getAdditionalImage($this->folder, $key));
+	}
+
+	public function testCreateAdditionalImage(): void {
+		$key = str_repeat('a', 64);
+		$this->folder->expects($this->once())->method('newFile')->with("image-$key.jpg", 'data');
+		$this->dut->createAdditionalImage($this->folder, $key, 'data');
+	}
+
+	public function testDropAdditionalImagesExcept(): void {
+		$kept = str_repeat('a', 64);
+		$dropped = str_repeat('b', 64);
+		$nodes = [];
+		foreach (["image-$kept.jpg", "image-$dropped.jpg", 'full.jpg', 'image-own.jpg', 'recipe.json'] as $name) {
+			$node = $this->createMock(File::class);
+			$node->method('getName')->willReturn($name);
+			$node->expects($name === "image-$dropped.jpg" ? $this->once() : $this->never())->method('delete');
+			$nodes[] = $node;
+		}
+		$this->folder->method('getDirectoryListing')->willReturn($nodes);
+
+		$this->dut->dropAdditionalImagesExcept($this->folder, [$kept]);
+	}
 }

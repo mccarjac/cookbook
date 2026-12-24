@@ -30,9 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
                 :field-type="'url'"
                 :field-label="t('cookbook', 'URL')"
             />
-            <EditImageField
-                v-model="recipe['image']"
-                :field-label="t('cookbook', 'Image')"
+            <EditImagesField
+                v-model:image="recipe.image"
+                v-model:additional-images="recipe.additionalImages"
+                :field-label="t('cookbook', 'Images')"
             />
             <EditTimeField
                 v-model="recipe.prepTime"
@@ -164,7 +165,7 @@ import {
     showSimpleConfirmModal,
 } from 'cookbook/js/modals';
 
-import EditImageField from './FormComponents/EditImageField.vue';
+import EditImagesField from './FormComponents/EditImagesField.vue';
 import EditInputField from './FormComponents/EditInputField.vue';
 import EditInputGroup from './FormComponents/EditInputGroup.vue';
 import EditMultiselect from './FormComponents/EditMultiselect.vue';
@@ -211,6 +212,7 @@ const recipe = ref<LegacyEditRecipe>({
     description: '',
     url: '',
     image: '',
+    additionalImages: [],
     prepTime: '',
     cookTime: '',
     totalTime: '',
@@ -229,6 +231,7 @@ const initRecipe = ref<LegacyEditRecipe>({
     description: '',
     url: '',
     image: '',
+    additionalImages: [],
     prepTime: '',
     cookTime: '',
     totalTime: '',
@@ -566,6 +569,7 @@ const initEmptyRecipe = () => {
         description: '',
         url: '',
         image: '',
+        additionalImages: [],
         prepTime: '',
         cookTime: '',
         totalTime: '',
