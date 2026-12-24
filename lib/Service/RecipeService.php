@@ -708,24 +708,24 @@ class RecipeService {
 	}
 
 	/**
-	 * Get the keys of all additional images of a recipe whose files are available
+	 * Get the keys of the additional images of a recipe
 	 *
 	 * @param int $id The id of the recipe
 	 * @param string[] $sources The URLs or paths of the additional images
-	 * @return string[]
+	 * @return array<?string> The keys in the order of the sources, null for images whose files are not available
 	 */
-	public function getAvailableAdditionalImageKeys(int $id, array $sources): array {
+	public function getAdditionalImageKeys(int $id, array $sources): array {
 		$recipeFolder = $this->userFolder->getById($id)[0] ?? null;
 		if (!$recipeFolder instanceof Folder) {
-			return [];
+			return array_fill(0, count($sources), null);
 		}
 
-		$keys = array_map([$this->imageService, 'getAdditionalImageKey'], $sources);
-
-		return array_values(array_filter(
-			$keys,
-			fn ($key) => $this->imageService->getAdditionalImageAsFile($recipeFolder, $key) !== null
-		));
+		return array_map(
+			fn ($source) => $this->getAdditionalImage($recipeFolder, $source) !== null
+				? $this->imageService->getAdditionalImageKey($source)
+				: null,
+			$sources
+		);
 	}
 
 	/**

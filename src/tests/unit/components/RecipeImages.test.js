@@ -30,7 +30,7 @@ describe('RecipeImages', () => {
     });
 
     test('shows the primary image first and follows the scroll position', async () => {
-        const wrapper = mountImages(['/b', '/c']);
+        const wrapper = mountImages(['/b', null, '/c']);
         expect(
             wrapper.findAll('img').map((img) => img.attributes('src')),
         ).toEqual(['/a', '/b', '/c']);

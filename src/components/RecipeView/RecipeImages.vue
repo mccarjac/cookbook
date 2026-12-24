@@ -86,7 +86,9 @@ const currentIndex = ref(0);
  */
 const imageUrls = computed<string[]>(() => [
     legacyStore.recipe.imageUrl,
-    ...(legacyStore.recipe.additionalImageUrls ?? []),
+    ...(legacyStore.recipe.additionalImageUrls ?? []).filter(
+        (url: string | null) => url !== null,
+    ),
 ]);
 const hasMultipleImages = computed(() => imageUrls.value.length > 1);
 

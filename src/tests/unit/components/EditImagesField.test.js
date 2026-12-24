@@ -11,11 +11,12 @@ const { default: EditImagesField } =
 
 window.t = (app, text) => text;
 
-const mountField = (image, additionalImages) => {
+const mountField = (image, additionalImages, previewUrls = {}) => {
     const wrapper = mount(EditImagesField, {
         props: {
             image,
             additionalImages,
+            previewUrls,
             'onUpdate:image': (v) => wrapper.setProps({ image: v }),
             'onUpdate:additionalImages': (v) =>
                 wrapper.setProps({ additionalImages: v }),
@@ -29,17 +30,58 @@ const sources = (wrapper) => [
     ...wrapper.props('additionalImages'),
 ];
 
+const rows = (wrapper) =>
+    wrapper.findAll('input').map((input) => input.element.value);
+
+const primaryRows = (wrapper) =>
+    wrapper
+        .findAll('.primary-button')
+        .map((button) => button.attributes('aria-pressed') === 'true');
+
 describe('EditImagesField', () => {
-    test('swaps the primary image', async () => {
+    test('changes the primary image without reordering the rows', async () => {
         const wrapper = mountField('a', ['b', 'c']);
         await wrapper.findAll('.primary-button')[2].trigger('click');
         expect(sources(wrapper)).toEqual(['c', 'a', 'b']);
+        expect(rows(wrapper)).toEqual(['a', 'b', 'c']);
+        expect(primaryRows(wrapper)).toEqual([false, false, true]);
     });
 
-    test('promotes the next image when the primary one is removed', async () => {
+    test('keeps the primary image when a row above it is removed', async () => {
         const wrapper = mountField('a', ['b', 'c']);
+        await wrapper.findAll('.primary-button')[1].trigger('click');
         await wrapper.findAll('.remove-button')[0].trigger('click');
         expect(sources(wrapper)).toEqual(['b', 'c']);
+        expect(primaryRows(wrapper)).toEqual([true, false]);
+    });
+
+    test('promotes the first image when the primary one is removed', async () => {
+        const wrapper = mountField('a', ['b', 'c']);
+        await wrapper.findAll('.primary-button')[2].trigger('click');
+        await wrapper.findAll('.remove-button')[2].trigger('click');
+        expect(sources(wrapper)).toEqual(['a', 'b']);
+        expect(primaryRows(wrapper)).toEqual([true, false]);
+    });
+
+    test('does not allow an empty primary image', async () => {
+        const wrapper = mountField('a', ['']);
+        await wrapper.findAll('.primary-button')[1].trigger('click');
+        expect(sources(wrapper)).toEqual(['a', '']);
+    });
+
+    test('shows the primary image first when another recipe is loaded', async () => {
+        const wrapper = mountField('a', ['b']);
+        await wrapper.findAll('.primary-button')[1].trigger('click');
+        await wrapper.setProps({ image: 'x', additionalImages: ['y'] });
+        expect(rows(wrapper)).toEqual(['x', 'y']);
+        expect(primaryRows(wrapper)).toEqual([true, false]);
+    });
+
+    test('shows previews for stored images only', async () => {
+        const wrapper = mountField('a', ['b'], { b: '/preview-b' });
+        const previews = wrapper.findAll('.preview');
+        expect(previews[0].find('img').exists()).toBe(false);
+        expect(previews[1].find('img').attributes('src')).toBe('/preview-b');
     });
 
     test('adds and edits an image without modifying the passed list', async () => {
