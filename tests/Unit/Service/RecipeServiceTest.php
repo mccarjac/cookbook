@@ -40,6 +40,8 @@ class RecipeServiceTest extends TestCase {
 	private $imageService;
 	/** @var DownloadHelper|MockObject */
 	private $downloadHelper;
+	/** @var Folder|Stub */
+	private $rootUserFolder;
 	private RecipeService $sut;
 
 	protected function setUp(): void {
@@ -60,9 +62,13 @@ class RecipeServiceTest extends TestCase {
 		$l = $this->createStub(IL10N::class);
 		$l->method('t')->willReturnArgument(0);
 
+		$this->rootUserFolder = $this->createStub(Folder::class);
+		$root = $this->createStub(IRootFolder::class);
+		$root->method('getUserFolder')->willReturn($this->rootUserFolder);
+
 		$this->sut = new RecipeService(
 			'user',
-			$this->createStub(IRootFolder::class),
+			$root,
 			$this->createStub(RecipeDb::class),
 			$this->createStub(UserConfigHelper::class),
 			$this->userFolderHelper,
@@ -184,5 +190,22 @@ class RecipeServiceTest extends TestCase {
 		$this->sut->addRecipe(['id' => 42, 'name' => 'Cake', 'image' => '/a.jpg', 'additionalImages' => []]);
 
 		$this->assertSame([], $written['additionalImages']);
+	}
+
+	public function testGetAdditionalImageKeysKeepsPositions(): void {
+		$this->rootUserFolder->method('getById')->willReturn([$this->createStub(Folder::class)]);
+		$file = $this->createStub(File::class);
+		$this->imageService->method('getAdditionalImageAsFile')->willReturnCallback(fn ($f, $key) => $key === '/missing.jpg' ? null : $file);
+
+		$this->assertSame(
+			['/a.jpg', null, '/b.jpg'],
+			$this->sut->getAdditionalImageKeys(42, ['/a.jpg', '/missing.jpg', '/b.jpg'])
+		);
+	}
+
+	public function testGetAdditionalImageKeysOfMissingRecipe(): void {
+		$this->rootUserFolder->method('getById')->willReturn([]);
+
+		$this->assertSame([null], $this->sut->getAdditionalImageKeys(42, ['/a.jpg']));
 	}
 }

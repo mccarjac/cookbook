@@ -117,8 +117,8 @@ class RecipeImplementation {
 		$json['imageUrl'] = $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $json['id'], 'size' => 'full', 't' => $etag]);
 		$json['additionalImages'] ??= [];
 		$json['additionalImageUrls'] = array_map(
-			fn ($key) => $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $json['id'], 'additionalImage' => $key, 't' => $etag]),
-			$this->service->getAvailableAdditionalImageKeys($json['id'], $json['additionalImages'])
+			fn ($key) => $key === null ? null : $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $json['id'], 'additionalImage' => $key, 't' => $etag]),
+			$this->service->getAdditionalImageKeys($json['id'], $json['additionalImages'])
 		);
 
 		$json = $this->outputFilter->filter($json);

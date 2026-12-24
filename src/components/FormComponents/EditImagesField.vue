@@ -11,29 +11,39 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
         </label>
         <div class="images">
             <div
-                v-for="(source, idx) in images"
+                v-for="(source, idx) in rows"
                 :key="idx"
                 class="input-container"
             >
                 <button
                     type="button"
                     class="primary-button"
-                    :aria-pressed="idx === 0"
+                    :disabled="!source.trim()"
+                    :aria-pressed="idx === primaryIndex"
                     :title="
-                        idx === 0
+                        idx === primaryIndex
                             ? t('cookbook', 'Primary image')
                             : t('cookbook', 'Use as primary image')
                     "
                     @click="makePrimary(idx)"
                 >
-                    <StarIcon v-if="idx === 0" :size="20" />
+                    <StarIcon v-if="idx === primaryIndex" :size="20" />
                     <StarOutlineIcon v-else :size="20" />
                 </button>
+                <span class="preview">
+                    <img
+                        v-if="previewUrls[source]"
+                        :src="previewUrls[source]"
+                        alt=""
+                        loading="lazy"
+                    />
+                    <ImageIcon v-else :size="20" />
+                </span>
                 <input
                     :value="source"
                     type="text"
                     :aria-label="
-                        idx === 0
+                        idx === primaryIndex
                             ? t('cookbook', 'Primary image')
                             : t('cookbook', 'Additional image')
                     "
@@ -52,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
                     <span class="icon-category-multimedia"></span>
                 </button>
                 <button
-                    v-if="images.length > 1"
+                    v-if="rows.length > 1"
                     type="button"
                     class="remove-button"
                     :title="t('cookbook', 'Remove image')"
@@ -70,8 +80,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { ref, watch } from 'vue';
+import type { PropType } from 'vue';
 import { FilePickerType, getFilePickerBuilder } from '@nextcloud/dialogs';
+import ImageIcon from 'icons/Image.vue';
 import StarIcon from 'icons/Star.vue';
 import StarOutlineIcon from 'icons/StarOutline.vue';
 
@@ -79,6 +91,11 @@ const t = window.t;
 
 defineProps({
     fieldLabel: { type: String, default: '' },
+    /** The URLs of the stored images by their source */
+    previewUrls: {
+        type: Object as PropType<Record<string, string>>,
+        default: () => ({}),
+    },
 });
 
 const image = defineModel<string>('image', { default: '' });
@@ -87,18 +104,34 @@ const additionalImages = defineModel<string[]>('additionalImages', {
 });
 
 /**
- * All images of the recipe, the first one is the primary image
+ * The sources of all images in the order they are displayed
  */
-const images = computed({
-    get: () => [image.value, ...additionalImages.value],
-    set: ([primary = '', ...others]) => {
-        image.value = primary;
-        additionalImages.value = others;
-    },
+const rows = ref([image.value, ...additionalImages.value]);
+const primaryIndex = ref(0);
+
+const withPrimaryFirst = () => [
+    rows.value[primaryIndex.value],
+    ...rows.value.filter((_, i) => i !== primaryIndex.value),
+];
+
+const updateModels = () => {
+    const [primary, ...others] = withPrimaryFirst();
+    image.value = primary;
+    additionalImages.value = others;
+};
+
+// Only take over external changes to keep the order of the rows while editing
+watch([image, additionalImages], ([primary, others]) => {
+    const images = [primary, ...others];
+    if (JSON.stringify(images) !== JSON.stringify(withPrimaryFirst())) {
+        rows.value = images;
+        primaryIndex.value = 0;
+    }
 });
 
 const setImage = (idx: number, source: string) => {
-    images.value = images.value.map((s, i) => (i === idx ? source : s));
+    rows.value[idx] = source;
+    updateModels();
 };
 
 const onInput = (idx: number, e: Event) => {
@@ -106,18 +139,23 @@ const onInput = (idx: number, e: Event) => {
 };
 
 const addImage = () => {
-    images.value = [...images.value, ''];
+    rows.value.push('');
+    updateModels();
 };
 
 const removeImage = (idx: number) => {
-    images.value = images.value.filter((_, i) => i !== idx);
+    rows.value.splice(idx, 1);
+    if (idx === primaryIndex.value) {
+        primaryIndex.value = 0;
+    } else if (idx < primaryIndex.value) {
+        primaryIndex.value -= 1;
+    }
+    updateModels();
 };
 
 const makePrimary = (idx: number) => {
-    images.value = [
-        images.value[idx],
-        ...images.value.filter((_, i) => i !== idx),
-    ];
+    primaryIndex.value = idx;
+    updateModels();
 };
 
 const pickImage = (idx: number) => {
@@ -128,9 +166,14 @@ const pickImage = (idx: number) => {
         .addMimeTypeFilter('image/png')
         .setType(FilePickerType.Choose)
         .build();
-    filePicker.pick().then((path) => {
-        setImage(idx, String(path));
-    });
+    filePicker
+        .pick()
+        .then((path) => {
+            setImage(idx, String(path));
+        })
+        .catch(() => {
+            // The user closed the file picker without selecting an image
+        });
 };
 </script>
 
@@ -175,6 +218,24 @@ fieldset > label {
     fieldset > label {
         display: block;
     }
+}
+
+.preview {
+    display: flex;
+    overflow: hidden;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--color-background-dark);
+    color: var(--color-text-maxcontrast);
+}
+
+.preview > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 
 .input-container > input {

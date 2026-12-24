@@ -632,11 +632,11 @@ class RecipeImplementationTest extends TestCase {
 			'name' => 'My Name',
 			'description' => 'a useful description',
 			'id' => $id,
-			'additionalImages' => ['/a.jpg', '/missing.jpg'],
+			'additionalImages' => ['/missing.jpg', '/a.jpg'],
 		];
 		$this->recipeService->method('getRecipeById')->with($id)->willReturn($recipe);
 		$this->recipeService->method('getPrintImage')->willReturn(true);
-		$this->recipeService->method('getAvailableAdditionalImageKeys')->with($id, $recipe['additionalImages'])->willReturn(['key-a']);
+		$this->recipeService->method('getAdditionalImageKeys')->with($id, $recipe['additionalImages'])->willReturn([null, 'key-a']);
 		$etag = '6543a1b2c3d4e';
 		$this->recipeService->method('getRecipeFolderEtag')->with($id)->willReturn($etag);
 		$imageUrl = '/path/to/image/of/id/123';
@@ -650,7 +650,7 @@ class RecipeImplementationTest extends TestCase {
 		$expected = $recipe;
 		$expected['printImage'] = true;
 		$expected['imageUrl'] = $imageUrl;
-		$expected['additionalImageUrls'] = ["$imageUrl/key-a"];
+		$expected['additionalImageUrls'] = [null, "$imageUrl/key-a"];
 
 		$this->recipeFilter->method('filter')->willReturnArgument(0);
 
