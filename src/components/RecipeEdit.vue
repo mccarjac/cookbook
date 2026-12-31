@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
                 v-model:image="recipe.image"
                 v-model:additional-images="recipe.additionalImages"
                 :field-label="t('cookbook', 'Images')"
+                :preview-urls="imagePreviewUrls"
             />
             <EditTimeField
                 v-model="recipe.prepTime"
@@ -362,6 +363,27 @@ const allRecipeOptions = computed(() =>
         title: `${r.recipe_id}: ${r.name}`,
     })),
 );
+/**
+ * The URLs of the images stored on the server by their source
+ */
+const imagePreviewUrls = computed(() => {
+    const {
+        image,
+        imageUrl,
+        additionalImages,
+        additionalImageUrls = [],
+    } = initRecipe.value;
+    const urls: Record<string, string> = {};
+    if (image && imageUrl) {
+        urls[image] = imageUrl;
+    }
+    additionalImageUrls.forEach((url, idx) => {
+        if (url) {
+            urls[additionalImages[idx]] = url;
+        }
+    });
+    return urls;
+});
 const overlayVisible = computed(
     () =>
         legacyStore.loadingRecipe ||

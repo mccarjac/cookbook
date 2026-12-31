@@ -293,7 +293,10 @@ Recipe:
           readOnly: true
           items:
             type: string
-          description: The URLs where the additional images can be obtained from the server
+            nullable: true
+          description: >
+            The URLs where the additional images can be obtained from the server, in the order of `additionalImages`.
+            The entry of an image that is not available on the server is null.
         recipeYield:
           type: integer
           example: 4

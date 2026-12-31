@@ -13,7 +13,7 @@ export interface Recipe {
 	image?: string;
 	imageUrl?: string;
 	additionalImages?: string[];
-	additionalImageUrls?: string[];
+	additionalImageUrls?: (string | null)[];
 	prepTime?: string;
 	cookTime?: string;
 	totalTime?: string;
